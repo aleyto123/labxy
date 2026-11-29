@@ -1,7 +1,10 @@
+import 'dart:io';
+
 // ignore: deprecated_member_use
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:laboratorio_7_8/main.dart';
 
 Future<void> tocar(WidgetTester tester, String texto) async {
@@ -12,8 +15,8 @@ Future<void> tocar(WidgetTester tester, String texto) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> entrar(WidgetTester tester) async {
-  await tester.pumpWidget(const MyApp());
+Future<void> entrar(WidgetTester tester, Datos datos) async {
+  await tester.pumpWidget(MyApp(estado: datos));
   await tester.enterText(
     find.byType(CupertinoTextField).at(0),
     'rony@gmail.com',
@@ -24,12 +27,25 @@ Future<void> entrar(WidgetTester tester) async {
 }
 
 void main() {
+  late Directory carpeta;
+  late Datos datos;
+
+  setUpAll(sqfliteFfiInit);
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
-    datos = Datos(await SharedPreferences.getInstance());
+    carpeta = await Directory.systemTemp.createTemp('laboratorio_sqlite_');
+    SharedPreferences.setMockInitialValues({
+      'alumnos':
+          '[{"id":"migrado","nombre":"Alumno","apellido":"Anterior","nota":14.5}]',
+    });
+    datos = await abrirEstado(carpeta);
+  });
+  tearDown(() async {
+    await datos.cerrar();
+    datos.dispose();
+    await carpeta.delete(recursive: true);
   });
   test(
-    'Conserva altas, cambios, bajas y perfil al recargar almacenamiento',
+    'Migra desde preferencias y conserva el CRUD al reabrir SQLite',
     () async {
       final alumno = {
         'id': 'prueba',
@@ -37,21 +53,28 @@ void main() {
         'apellido': 'Bellido',
         'nota': 10.5,
       };
-      await datos.guardarAlumno(alumno);
-      await datos.guardarAlumno({...alumno, 'nota': 18.0});
-      var recargados = Datos(datos.prefs);
-      expect(recargados.alumnos.where((a) => a['id'] == 'prueba').length, 1);
-      expect(recargados.alumnos.last['nota'], 18.0);
+      expect(datos.alumnos.single['id'], 'migrado');
+      await datos.guardarAlumno(alumno, editar: false);
+      await datos.guardarAlumno({...alumno, 'nota': 18.0}, editar: true);
       await datos.guardarPerfil({
         ...datos.perfil,
         'nombre': 'Rony actualizado',
         'avatar': 'aW1hZ2Vu',
       });
-      recargados = Datos(datos.prefs);
-      expect(recargados.perfil['nombre'], 'Rony actualizado');
-      expect(recargados.perfil['avatar'], 'aW1hZ2Vu');
+      await datos.cerrar();
+      datos.dispose();
+      datos = await abrirEstado(carpeta);
+      expect(datos.alumnos.where((a) => a['id'] == 'prueba').length, 1);
+      expect(datos.alumnos.last['nota'], 18.0);
+      expect(datos.perfil['nombre'], 'Rony actualizado');
+      expect(datos.perfil['avatar'], 'aW1hZ2Vu');
+
       await datos.eliminar('prueba');
-      expect(Datos(datos.prefs).alumnos.any((a) => a['id'] == 'prueba'), false);
+      await datos.eliminar('migrado');
+      await datos.cerrar();
+      datos.dispose();
+      datos = await abrirEstado(carpeta);
+      expect(datos.alumnos, isEmpty);
     },
   );
   test('Valida notas límite, decimales, vacíos y números no finitos', () {
@@ -65,7 +88,7 @@ void main() {
   testWidgets('Rechaza credenciales incorrectas y cierra la sesión', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(MyApp(estado: datos));
     await tester.enterText(
       find.byType(CupertinoTextField).at(0),
       'rony@gmail.com',
@@ -91,7 +114,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await entrar(tester);
+      await entrar(tester, datos);
+      await tocar(tester, 'Listar Alumnos');
+      await tester.tap(find.bySemanticsLabel('Abrir menú lateral'));
+      await tester.pumpAndSettle();
       await tocar(tester, 'Registrar Alumnos');
       await tocar(tester, 'GUARDAR');
       expect(find.text('Campo obligatorio'), findsNWidgets(2));
@@ -120,14 +146,17 @@ void main() {
         find.widgetWithText(CupertinoListTile, 'Alumno Prueba'),
         findsOneWidget,
       );
-      await tocar(tester, 'Alumno Prueba');
-      await tocar(tester, 'Eliminar');
+      await tester.drag(
+        find.widgetWithText(CupertinoListTile, 'Alumno Prueba'),
+        const Offset(-310, 0),
+      );
+      await tester.pumpAndSettle();
       await tocar(tester, 'Eliminar');
       expect(find.text('No se encontraron alumnos'), findsOneWidget);
     },
   );
   testWidgets('Edita y conserva el perfil', (tester) async {
-    await entrar(tester);
+    await entrar(tester, datos);
     await tocar(tester, 'Perfil');
     await tocar(tester, 'EDITAR PERFIL');
     await tester.enterText(
@@ -137,6 +166,12 @@ void main() {
     await tester.enterText(find.byType(CupertinoTextField).at(1), '987654321');
     await tocar(tester, 'GUARDAR CAMBIOS');
     expect(find.text('Rony editado'), findsNWidgets(2));
-    expect(Datos(datos.prefs).perfil['telefono'], '987654321');
+    expect(datos.prefs.getString('perfil'), contains('987654321'));
   });
 }
+
+Future<Datos> abrirEstado(Directory carpeta) async => Datos.abrir(
+  await SharedPreferences.getInstance(),
+  factory: databaseFactoryFfiNoIsolate,
+  ruta: '${carpeta.path}/alumnos.db',
+);

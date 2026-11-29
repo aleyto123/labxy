@@ -1,40 +1,48 @@
 import 'dart:convert';
+import 'dart:io';
 // Mantiene compatibilidad con el SDK del laboratorio original.
 // ignore: deprecated_member_use
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart'
+    show DefaultMaterialLocalizations, Drawer, Scaffold;
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import 'package:sqflite/sqflite.dart' show DatabaseFactory;
+
 import 'package:shared_preferences/shared_preferences.dart';
 
-const morado = Color(0xFF7139BA);
-late Datos datos;
+import 'database/alumnos_db.dart';
 
+const morado = Color(0xFF7139BA);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  datos = Datos(await SharedPreferences.getInstance());
-  runApp(const MyApp());
+  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+    iniciarConMensaje('Abre esta aplicación en un dispositivo Android o iOS.');
+    return;
+  }
+
+  try {
+    final estado = await Datos.abrir(await SharedPreferences.getInstance());
+    runApp(MyApp(estado: estado));
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stack),
+    );
+    iniciarConMensaje('No se pudo abrir el almacenamiento local.');
+  }
 }
 
-// EXTRA: ChangeNotifier comunica cambios a las pantallas.
-// JSON permite guardar listas y mapas como texto.
+void iniciarConMensaje(String mensaje) => runApp(
+  CupertinoApp(
+    home: CupertinoPageScaffold(
+      child: SafeArea(child: Center(child: Text(mensaje))),
+    ),
+  ),
+);
+
 class Datos extends ChangeNotifier {
-  final SharedPreferences prefs;
-  bool sesion = false;
-  late List<Map<String, dynamic>> alumnos;
-  late Map<String, dynamic> perfil;
-
-  Datos(this.prefs) {
-    final listaGuardada = prefs.getString('alumnos');
-    alumnos = listaGuardada == null
-        ? [
-            {'id': '1', 'nombre': 'Ana', 'apellido': 'Torres', 'nota': 18.0},
-            {'id': '2', 'nombre': 'Luis', 'apellido': 'García', 'nota': 12.0},
-            {'id': '3', 'nombre': 'María', 'apellido': 'López', 'nota': 9.0},
-            {'id': '4', 'nombre': 'Carlos', 'apellido': 'Ruiz', 'nota': 15.0},
-          ]
-        : (jsonDecode(listaGuardada) as List)
-              .map((a) => Map<String, dynamic>.from(a as Map))
-              .toList();
-
+  Datos._(this.prefs, this._db, this.alumnos) {
     final perfilGuardado = prefs.getString('perfil');
     perfil = perfilGuardado == null
         ? {
@@ -47,31 +55,64 @@ class Datos extends ChangeNotifier {
         : Map<String, dynamic>.from(jsonDecode(perfilGuardado) as Map);
   }
 
-  Future<void> guardarAlumno(Map<String, dynamic> alumno) async {
-    final nuevaLista = alumnos
-        .map((a) => Map<String, dynamic>.from(a))
-        .toList();
-    final indice = nuevaLista.indexWhere((a) => a['id'] == alumno['id']);
-    if (indice == -1) {
-      nuevaLista.add(alumno);
+  final SharedPreferences prefs;
+  final AlumnosDb _db;
+  bool sesion = false;
+  List<Map<String, dynamic>> alumnos;
+  late Map<String, dynamic> perfil;
+
+  static Future<Datos> abrir(
+    SharedPreferences prefs, {
+    DatabaseFactory? factory,
+    String ruta = 'gestion_alumnos.db',
+  }) async {
+    final listaGuardada = prefs.getString('alumnos');
+    final iniciales = listaGuardada == null
+        ? <Map<String, Object?>>[
+            {'id': '1', 'nombre': 'Ana', 'apellido': 'Torres', 'nota': 18.0},
+            {'id': '2', 'nombre': 'Luis', 'apellido': 'García', 'nota': 12.0},
+            {'id': '3', 'nombre': 'María', 'apellido': 'López', 'nota': 9.0},
+            {'id': '4', 'nombre': 'Carlos', 'apellido': 'Ruiz', 'nota': 15.0},
+          ]
+        : (jsonDecode(listaGuardada) as List)
+              .map((a) => Map<String, Object?>.from(a as Map))
+              .toList();
+    final db = await AlumnosDb.abrir(
+      alumnosIniciales: iniciales,
+      factory: factory,
+      ruta: ruta,
+    );
+    try {
+      return Datos._(prefs, db, await db.listar());
+    } catch (_) {
+      await db.cerrar();
+      rethrow;
+    }
+  }
+
+  Future<void> guardarAlumno(
+    Map<String, dynamic> alumno, {
+    required bool editar,
+  }) async {
+    if (editar) {
+      await _db.actualizar(alumno);
     } else {
-      nuevaLista[indice] = alumno;
+      await _db.insertar(alumno);
     }
-    if (!await prefs.setString('alumnos', jsonEncode(nuevaLista))) {
-      throw Exception('No se pudo guardar');
-    }
-    alumnos = nuevaLista;
-    notifyListeners();
+    await _recargarAlumnos();
   }
 
   Future<void> eliminar(String id) async {
-    final nuevaLista = alumnos.where((a) => a['id'] != id).toList();
-    if (!await prefs.setString('alumnos', jsonEncode(nuevaLista))) {
-      throw Exception('No se pudo eliminar');
-    }
-    alumnos = nuevaLista;
+    await _db.eliminar(id);
+    await _recargarAlumnos();
+  }
+
+  Future<void> _recargarAlumnos() async {
+    alumnos = await _db.listar();
     notifyListeners();
   }
+
+  Future<void> cerrar() => _db.cerrar();
 
   Future<void> guardarPerfil(Map<String, dynamic> nuevoPerfil) async {
     if (!await prefs.setString('perfil', jsonEncode(nuevoPerfil))) {
@@ -113,44 +154,51 @@ String? validarNota(String? valor) {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, required this.estado});
+
+  final Datos estado;
+
   @override
-  Widget build(BuildContext context) => CupertinoApp(
-    title: 'Laboratorio S11 S12',
-    debugShowCheckedModeBanner: false,
-    theme: const CupertinoThemeData(
-      brightness: Brightness.light,
-      primaryColor: morado,
-      scaffoldBackgroundColor: CupertinoColors.systemGroupedBackground,
-      barBackgroundColor: CupertinoColors.systemGroupedBackground,
-    ),
-    // Conserva las rutas y el control de sesión de las semanas 7 y 8.
-    onGenerateRoute: (settings) {
-      Widget pantalla;
-      if (settings.name == '/' || !datos.sesion) {
-        pantalla = const LoginPage();
-      } else {
-        switch (settings.name) {
-          case '/alumnos':
-            pantalla = const AlumnosPage();
-            break;
-          case '/registro':
-            pantalla = RegistroPage(
-              alumno: settings.arguments as Map<String, dynamic>?,
-            );
-            break;
-          case '/perfil':
-            pantalla = const PerfilPage();
-            break;
-          default:
-            pantalla = const MenuPage();
+  Widget build(BuildContext context) => ChangeNotifierProvider.value(
+    value: estado,
+    child: CupertinoApp(
+      title: 'Gestión de alumnos',
+      localizationsDelegates: const [DefaultMaterialLocalizations.delegate],
+      debugShowCheckedModeBanner: false,
+      theme: const CupertinoThemeData(
+        brightness: Brightness.light,
+        primaryColor: morado,
+        scaffoldBackgroundColor: CupertinoColors.systemGroupedBackground,
+        barBackgroundColor: CupertinoColors.systemGroupedBackground,
+      ),
+      // Conserva las rutas y el control de sesión de las semanas 7 y 8.
+      onGenerateRoute: (settings) {
+        Widget pantalla;
+        if (settings.name == '/' || !estado.sesion) {
+          pantalla = const LoginPage();
+        } else {
+          switch (settings.name) {
+            case '/alumnos':
+              pantalla = const AlumnosPage();
+              break;
+            case '/registro':
+              pantalla = RegistroPage(
+                alumno: settings.arguments as Map<String, dynamic>?,
+              );
+              break;
+            case '/perfil':
+              pantalla = const PerfilPage();
+              break;
+            default:
+              pantalla = const MenuPage();
+          }
         }
-      }
-      return CupertinoPageRoute<void>(
-        settings: settings,
-        builder: (_) => pantalla,
-      );
-    },
+        return CupertinoPageRoute<void>(
+          settings: settings,
+          builder: (_) => pantalla,
+        );
+      },
+    ),
   );
 }
 
@@ -277,7 +325,7 @@ class _LoginPageState extends State<LoginPage> {
     if (!formulario.currentState!.validate()) return;
     if (email.text.trim().toLowerCase() == 'rony@gmail.com' &&
         password.text == '123') {
-      datos.sesion = true;
+      context.read<Datos>().sesion = true;
       Navigator.pushNamedAndRemoveUntil(context, '/menu', (_) => false);
     } else {
       aviso(context, 'Correo o contraseña incorrectos.');
@@ -373,7 +421,7 @@ class MenuPage extends StatelessWidget {
       ),
     );
     if (confirmar == true && context.mounted) {
-      datos.sesion = false;
+      context.read<Datos>().sesion = false;
       Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
     }
   }
@@ -413,7 +461,7 @@ class MenuPage extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Laboratorio S11 S12 · Cupertino',
+            'Registro local con SQLite',
             style: TextStyle(color: CupertinoColors.secondaryLabel),
           ),
           const SizedBox(height: 24),
@@ -479,122 +527,212 @@ class _AlumnosPageState extends State<AlumnosPage> {
       Navigator.pushNamed(context, '/registro', arguments: alumno);
     }
     if (accion == 'eliminar') {
-      final confirmar = await showCupertinoDialog<bool>(
-        context: context,
-        builder: (context) => CupertinoAlertDialog(
-          title: const Text('Eliminar alumno'),
-          content: Text(
-            '¿Eliminar a ${alumno['nombre']} ${alumno['apellido']}?',
+      await confirmarEliminacion(alumno);
+    }
+  }
+
+  Future<void> confirmarEliminacion(Map<String, dynamic> alumno) async {
+    final confirmar = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: const Text('Eliminar alumno'),
+        content: Text('¿Eliminar a ${alumno['nombre']} ${alumno['apellido']}?'),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
           ),
-          actions: [
-            CupertinoDialogAction(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            CupertinoDialogAction(
-              isDestructiveAction: true,
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Eliminar'),
-            ),
-          ],
-        ),
-      );
-      if (confirmar != true || !mounted) return;
-      try {
-        await datos.eliminar(alumno['id'] as String);
-      } catch (_) {
-        if (mounted) aviso(context, 'No se pudo eliminar. Intenta nuevamente.');
-      }
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true || !mounted) return;
+    try {
+      await context.read<Datos>().eliminar(alumno['id'] as String);
+    } catch (_) {
+      if (mounted) aviso(context, 'No se pudo eliminar. Intenta nuevamente.');
     }
   }
 
   @override
-  Widget build(BuildContext context) => Pagina(
-    titulo: 'Alumnos',
-    accion: CupertinoButton(
-      padding: EdgeInsets.zero,
-      onPressed: () => Navigator.pushNamed(context, '/registro'),
-      child: const Icon(CupertinoIcons.add, semanticLabel: 'Registrar alumno'),
-    ),
-    child: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: CupertinoSearchTextField(
-            placeholder: 'Buscar alumno...',
-            onChanged: (v) => setState(() => busqueda = v),
-          ),
+  Widget build(BuildContext context) => Scaffold(
+    drawer: Drawer(
+      child: SafeArea(
+        child: ListView(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                'Gestión de alumnos',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+            ),
+            CupertinoListTile(
+              leading: const Icon(CupertinoIcons.list_bullet),
+              title: const Text('Listar Alumnos'),
+              onTap: () => Navigator.pop(context),
+            ),
+            CupertinoListTile(
+              leading: const Icon(CupertinoIcons.person_add),
+              title: const Text('Registrar Alumnos'),
+              onTap: () => navegarDesdeMenu('/registro'),
+            ),
+            CupertinoListTile(
+              leading: const Icon(CupertinoIcons.person_crop_circle),
+              title: const Text('Perfil'),
+              onTap: () => navegarDesdeMenu('/perfil'),
+            ),
+          ],
         ),
-        Expanded(
-          child: AnimatedBuilder(
-            animation: datos,
-            builder: (context, _) {
-              final visibles = datos.alumnos
-                  .where(
-                    (a) => '${a['nombre']} ${a['apellido']}'
-                        .toLowerCase()
-                        .contains(busqueda.trim().toLowerCase()),
-                  )
-                  .toList();
-              if (visibles.isEmpty) {
-                return Center(
-                  child: Text(
-                    datos.alumnos.isEmpty
-                        ? 'No hay alumnos registrados'
-                        : 'No se encontraron alumnos',
+      ),
+    ),
+    body: Builder(
+      builder: (context) => CupertinoPageScaffold(
+        child: CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            CupertinoSliverNavigationBar(
+              largeTitle: const Text('Alumnos'),
+              previousPageTitle: 'Menú',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    onPressed: () => Scaffold.of(context).openDrawer(),
+                    child: const Icon(
+                      CupertinoIcons.bars,
+                      semanticLabel: 'Abrir menú lateral',
+                    ),
                   ),
-                );
-              }
-              return ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: visibles.length,
-                itemBuilder: (context, index) {
-                  final alumno = visibles[index];
-                  final nota = alumno['nota'] as num;
-                  final aprobado = nota >= 11;
-                  final color = aprobado
-                      ? CupertinoColors.systemGreen
-                      : CupertinoColors.systemRed;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Tarjeta(
-                      child: CupertinoListTile(
-                        padding: const EdgeInsets.all(16),
-                        leading: const Icon(
-                          CupertinoIcons.person_fill,
-                          color: morado,
-                        ),
-                        title: Text(
-                          '${alumno['nombre']} ${alumno['apellido']}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Nota: ${notaTexto(nota)} · ${aprobado ? 'Aprobado' : 'Desaprobado'}',
-                            style: TextStyle(color: color),
-                          ),
-                        ),
-                        trailing: CupertinoButton(
-                          padding: EdgeInsets.zero,
-                          onPressed: () => opciones(alumno),
-                          child: Icon(
-                            CupertinoIcons.ellipsis,
-                            semanticLabel: 'Opciones de ${alumno['nombre']}',
-                          ),
-                        ),
-                        onTap: () => opciones(alumno),
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    onPressed: () => Navigator.pushNamed(context, '/registro'),
+                    child: const Icon(
+                      CupertinoIcons.add,
+                      semanticLabel: 'Registrar alumno',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: CupertinoSearchTextField(
+                  placeholder: 'Buscar alumno...',
+                  onChanged: (v) => setState(() => busqueda = v),
+                ),
+              ),
+            ),
+            Consumer<Datos>(
+              builder: (context, datos, _) {
+                final visibles = datos.alumnos
+                    .where(
+                      (a) => '${a['nombre']} ${a['apellido']}'
+                          .toLowerCase()
+                          .contains(busqueda.trim().toLowerCase()),
+                    )
+                    .toList();
+                if (visibles.isEmpty) {
+                  return SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Text(
+                        datos.alumnos.isEmpty
+                            ? 'No hay alumnos registrados'
+                            : 'No se encontraron alumnos',
                       ),
                     ),
                   );
-                },
-              );
-            },
-          ),
+                }
+                return SliverSafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.symmetric(horizontal: 20),
+                  sliver: SliverList.builder(
+                    itemCount: visibles.length,
+                    itemBuilder: (context, index) {
+                      final alumno = visibles[index];
+                      final nota = alumno['nota'] as num;
+                      final aprobado = nota >= 11;
+                      final color = aprobado
+                          ? CupertinoColors.systemGreen
+                          : CupertinoColors.systemRed;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Dismissible(
+                          key: ValueKey(alumno['id']),
+                          direction: DismissDirection.endToStart,
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 20),
+                            decoration: BoxDecoration(
+                              color: CupertinoColors.systemRed,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Icon(
+                              CupertinoIcons.trash,
+                              color: CupertinoColors.white,
+                            ),
+                          ),
+                          confirmDismiss: (_) async {
+                            await confirmarEliminacion(alumno);
+                            return false;
+                          },
+                          child: Tarjeta(
+                            child: CupertinoListTile(
+                              padding: const EdgeInsets.all(16),
+                              leading: const Icon(
+                                CupertinoIcons.person_fill,
+                                color: morado,
+                              ),
+                              title: Text(
+                                '${alumno['nombre']} ${alumno['apellido']}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'Nota: ${notaTexto(nota)} · ${aprobado ? 'Aprobado' : 'Desaprobado'}',
+                                  style: TextStyle(color: color),
+                                ),
+                              ),
+                              trailing: CupertinoButton(
+                                padding: EdgeInsets.zero,
+                                onPressed: () => opciones(alumno),
+                                child: Icon(
+                                  CupertinoIcons.ellipsis,
+                                  semanticLabel:
+                                      'Opciones de ${alumno['nombre']}',
+                                ),
+                              ),
+                              onTap: () => opciones(alumno),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ],
         ),
-      ],
+      ),
     ),
   );
+
+  void navegarDesdeMenu(String ruta) {
+    final navegador = Navigator.of(context);
+    navegador.pop();
+    navegador.pushNamed(ruta);
+  }
 }
 
 class RegistroPage extends StatefulWidget {
@@ -628,14 +766,14 @@ class _RegistroPageState extends State<RegistroPage> {
     if (guardando || !formulario.currentState!.validate()) return;
     setState(() => guardando = true);
     try {
-      await datos.guardarAlumno({
+      await context.read<Datos>().guardarAlumno({
         'id':
             widget.alumno?['id'] ??
             DateTime.now().microsecondsSinceEpoch.toString(),
         'nombre': nombre.text.trim(),
         'apellido': apellido.text.trim(),
         'nota': double.parse(nota.text.trim().replaceAll(',', '.')),
-      });
+      }, editar: widget.alumno != null);
       if (!mounted) return;
       Navigator.popUntil(context, ModalRoute.withName('/menu'));
       Navigator.pushNamed(context, '/alumnos');
@@ -715,7 +853,9 @@ class _PerfilPageState extends State<PerfilPage> {
           }
           return;
         }
+        if (!mounted) return;
         // EXTRA: base64 conserva el avatar junto con los datos locales del perfil.
+        final datos = context.read<Datos>();
         await datos.guardarPerfil({
           ...datos.perfil,
           'avatar': base64Encode(bytes),
@@ -731,9 +871,8 @@ class _PerfilPageState extends State<PerfilPage> {
   @override
   Widget build(BuildContext context) => Pagina(
     titulo: 'Perfil',
-    child: AnimatedBuilder(
-      animation: datos,
-      builder: (context, _) {
+    child: Consumer<Datos>(
+      builder: (context, datos, _) {
         final perfil = datos.perfil;
         final avatar = perfil['avatar'] as String;
         return ListView(
@@ -807,10 +946,10 @@ class EditarPerfilPage extends StatefulWidget {
 class _EditarPerfilPageState extends State<EditarPerfilPage> {
   final formulario = GlobalKey<FormState>();
   late final nombre = TextEditingController(
-    text: datos.perfil['nombre'] as String,
+    text: context.read<Datos>().perfil['nombre'] as String,
   );
   late final telefono = TextEditingController(
-    text: datos.perfil['telefono'] as String,
+    text: context.read<Datos>().perfil['telefono'] as String,
   );
   bool guardando = false;
   @override
@@ -824,6 +963,7 @@ class _EditarPerfilPageState extends State<EditarPerfilPage> {
     if (guardando || !formulario.currentState!.validate()) return;
     setState(() => guardando = true);
     try {
+      final datos = context.read<Datos>();
       await datos.guardarPerfil({
         ...datos.perfil,
         'nombre': nombre.text.trim(),
