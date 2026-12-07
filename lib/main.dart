@@ -15,7 +15,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'database/alumnos_db.dart';
 import 'api/alumnos_api.dart';
 
-const morado = Color(0xFF7139BA);
+const morado = Color(0xFF6046B5);
+const tinta = Color(0xFF211B38);
+const fondo = Color(0xFFF5F4FA);
+const lavanda = Color(0xFFEEEAFB);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
@@ -175,8 +178,8 @@ class MyApp extends StatelessWidget {
       theme: const CupertinoThemeData(
         brightness: Brightness.light,
         primaryColor: morado,
-        scaffoldBackgroundColor: CupertinoColors.systemGroupedBackground,
-        barBackgroundColor: CupertinoColors.systemGroupedBackground,
+        scaffoldBackgroundColor: fondo,
+        barBackgroundColor: fondo,
       ),
       // Conserva las rutas y el control de sesión de las semanas 7 y 8.
       onGenerateRoute: (settings) {
@@ -218,7 +221,8 @@ class Tarjeta extends StatelessWidget {
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
       color: CupertinoColors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0xFFECEAF2)),
     ),
     child: child,
   );
@@ -279,7 +283,11 @@ class Campo extends StatelessWidget {
           padding: const EdgeInsets.only(left: 8, bottom: 6),
           child: Text(
             etiqueta,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              fontSize: 13,
+              color: tinta,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         Tarjeta(
@@ -345,13 +353,38 @@ class _LoginPageState extends State<LoginPage> {
     child: ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const SizedBox(height: 32),
-        const Icon(CupertinoIcons.person_3_fill, size: 80, color: morado),
-        const SizedBox(height: 22),
+        const SizedBox(height: 28),
+        Center(
+          child: Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              color: morado,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: [
+                BoxShadow(
+                  color: morado.withValues(alpha: 0.22),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: const Icon(
+              CupertinoIcons.person_3_fill,
+              size: 42,
+              color: CupertinoColors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
         const Text(
           'Iniciar Sesión',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 30,
+            fontWeight: FontWeight.bold,
+            color: tinta,
+          ),
         ),
         const SizedBox(height: 8),
         const Text(
@@ -459,41 +492,123 @@ class MenuPage extends StatelessWidget {
     ];
     return Pagina(
       titulo: 'Menú',
-      child: ListView(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'Gestión de alumnos',
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Alumnos mediante API REST',
-            style: TextStyle(color: CupertinoColors.secondaryLabel),
-          ),
-          const SizedBox(height: 24),
-          ...opciones.map(
-            (opcion) => Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Tarjeta(
-                child: CupertinoListTile(
-                  padding: const EdgeInsets.all(20),
-                  leading: Icon(
-                    opcion['icono'] as IconData,
-                    color: opcion['ruta'] == '/'
-                        ? CupertinoColors.systemRed
-                        : morado,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Consumer<Datos>(
+              builder: (context, datos, _) => Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF292043), Color(0xFF6550AC)],
                   ),
-                  title: Text(opcion['texto'] as String),
-                  trailing: const CupertinoListTileChevron(),
-                  onTap: () => opcion['ruta'] == '/'
-                      ? salir(context)
-                      : Navigator.pushNamed(context, opcion['ruta'] as String),
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      CupertinoIcons.square_grid_2x2_fill,
+                      color: Color(0xFFD4C8FF),
+                      size: 27,
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Gestión de alumnos',
+                      style: TextStyle(
+                        color: CupertinoColors.white,
+                        fontSize: 27,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    const Text(
+                      'Organiza tus registros y notas',
+                      style: TextStyle(color: Color(0xFFDCD6EE), fontSize: 14),
+                    ),
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0x33FFFFFF),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${datos.alumnos.length} alumnos registrados',
+                        style: const TextStyle(
+                          color: CupertinoColors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 26),
+            const Padding(
+              padding: EdgeInsets.only(left: 2, bottom: 12),
+              child: Text(
+                'Acciones',
+                style: TextStyle(
+                  color: tinta,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ...opciones.map(
+              (opcion) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Tarjeta(
+                  child: CupertinoListTile(
+                    padding: const EdgeInsets.all(20),
+                    leadingSize: 44,
+                    leading: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: opcion['ruta'] == '/'
+                            ? const Color(0xFFFFEEEE)
+                            : lavanda,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        opcion['icono'] as IconData,
+                        size: 21,
+                        color: opcion['ruta'] == '/'
+                            ? CupertinoColors.systemRed
+                            : morado,
+                      ),
+                    ),
+                    title: Text(
+                      opcion['texto'] as String,
+                      style: const TextStyle(
+                        color: tinta,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    trailing: const CupertinoListTileChevron(),
+                    onTap: () => opcion['ruta'] == '/'
+                        ? salir(context)
+                        : Navigator.pushNamed(
+                            context,
+                            opcion['ruta'] as String,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -632,6 +747,15 @@ class _AlumnosPageState extends State<AlumnosPage> {
                 padding: const EdgeInsets.all(20),
                 child: CupertinoSearchTextField(
                   placeholder: 'Buscar alumno...',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: CupertinoColors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE8E5F0)),
+                  ),
                   onChanged: (v) => setState(() => busqueda = v),
                 ),
               ),
@@ -649,10 +773,42 @@ class _AlumnosPageState extends State<AlumnosPage> {
                   return SliverFillRemaining(
                     hasScrollBody: false,
                     child: Center(
-                      child: Text(
-                        datos.alumnos.isEmpty
-                            ? 'No hay alumnos registrados'
-                            : 'No se encontraron alumnos',
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: lavanda,
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            child: const Icon(
+                              CupertinoIcons.person_2,
+                              color: morado,
+                              size: 36,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Text(
+                            datos.alumnos.isEmpty
+                                ? 'No hay alumnos registrados'
+                                : 'No se encontraron alumnos',
+                            style: const TextStyle(
+                              color: tinta,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (datos.alumnos.isEmpty) ...[
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Agrega un alumno para comenzar',
+                              style: TextStyle(
+                                color: CupertinoColors.secondaryLabel,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   );
@@ -693,9 +849,20 @@ class _AlumnosPageState extends State<AlumnosPage> {
                           child: Tarjeta(
                             child: CupertinoListTile(
                               padding: const EdgeInsets.all(16),
-                              leading: const Icon(
-                                CupertinoIcons.person_fill,
-                                color: morado,
+                              leadingSize: 44,
+                              leading: Container(
+                                width: 44,
+                                height: 44,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: lavanda,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(
+                                  CupertinoIcons.person_fill,
+                                  size: 20,
+                                  color: morado,
+                                ),
                               ),
                               title: Text(
                                 '${alumno['nombre']} ${alumno['apellido']}',
@@ -800,7 +967,44 @@ class _RegistroPageState extends State<RegistroPage> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Icon(CupertinoIcons.person_add, size: 64, color: morado),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: lavanda,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: [
+                const Icon(CupertinoIcons.person_add, size: 30, color: morado),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.alumno == null
+                            ? 'Nuevo alumno'
+                            : 'Actualizar alumno',
+                        style: const TextStyle(
+                          color: tinta,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Completa sus datos y su nota',
+                        style: TextStyle(
+                          color: Color(0xFF655B7D),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 24),
           Campo(etiqueta: 'Nombre del alumno', controlador: nombre),
           Campo(etiqueta: 'Apellido', controlador: apellido),
