@@ -77,3 +77,5 @@ Thumbs.db
 
 # SDK específico de cada equipo
 .vscode/settings.json
+
+/api/*.sqlite*

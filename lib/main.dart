@@ -13,6 +13,7 @@ import 'package:sqflite/sqflite.dart' show DatabaseFactory;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'database/alumnos_db.dart';
+import 'api/alumnos_api.dart';
 
 const morado = Color(0xFF7139BA);
 Future<void> main() async {
@@ -29,7 +30,9 @@ Future<void> main() async {
     FlutterError.reportError(
       FlutterErrorDetails(exception: error, stack: stack),
     );
-    iniciarConMensaje('No se pudo abrir el almacenamiento local.');
+    iniciarConMensaje(
+      'No se pudo conectar con la API. Inicia el servidor y vuelve a abrir la aplicación.',
+    );
   }
 }
 
@@ -42,7 +45,7 @@ void iniciarConMensaje(String mensaje) => runApp(
 );
 
 class Datos extends ChangeNotifier {
-  Datos._(this.prefs, this._db, this.alumnos) {
+  Datos._(this.prefs, this._db, this.alumnos, this.api) {
     final perfilGuardado = prefs.getString('perfil');
     perfil = perfilGuardado == null
         ? {
@@ -57,6 +60,7 @@ class Datos extends ChangeNotifier {
 
   final SharedPreferences prefs;
   final AlumnosDb _db;
+  final AlumnosApi api;
   bool sesion = false;
   List<Map<String, dynamic>> alumnos;
   late Map<String, dynamic> perfil;
@@ -64,6 +68,7 @@ class Datos extends ChangeNotifier {
   static Future<Datos> abrir(
     SharedPreferences prefs, {
     DatabaseFactory? factory,
+    AlumnosApi? api,
     String ruta = 'gestion_alumnos.db',
   }) async {
     final listaGuardada = prefs.getString('alumnos');
@@ -83,7 +88,9 @@ class Datos extends ChangeNotifier {
       ruta: ruta,
     );
     try {
-      return Datos._(prefs, db, await db.listar());
+      final estado = Datos._(prefs, db, [], api ?? AlumnosApi());
+      await estado._recargarAlumnos();
+      return estado;
     } catch (_) {
       await db.cerrar();
       rethrow;
@@ -95,20 +102,20 @@ class Datos extends ChangeNotifier {
     required bool editar,
   }) async {
     if (editar) {
-      await _db.actualizar(alumno);
+      await api.actualizar(alumno);
     } else {
-      await _db.insertar(alumno);
+      await api.insertar(alumno);
     }
     await _recargarAlumnos();
   }
 
   Future<void> eliminar(String id) async {
-    await _db.eliminar(id);
+    await api.eliminar(id);
     await _recargarAlumnos();
   }
 
   Future<void> _recargarAlumnos() async {
-    alumnos = await _db.listar();
+    alumnos = await api.listar();
     notifyListeners();
   }
 
@@ -461,7 +468,7 @@ class MenuPage extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Registro local con SQLite',
+            'Alumnos mediante API REST',
             style: TextStyle(color: CupertinoColors.secondaryLabel),
           ),
           const SizedBox(height: 24),

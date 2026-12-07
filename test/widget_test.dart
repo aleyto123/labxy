@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:laboratorio_7_8/main.dart';
+import 'package:laboratorio_7_8/api/alumnos_api.dart';
 
 Future<void> tocar(WidgetTester tester, String texto) async {
   final fila = find.widgetWithText(CupertinoListTile, texto);
@@ -29,54 +30,53 @@ Future<void> entrar(WidgetTester tester, Datos datos) async {
 void main() {
   late Directory carpeta;
   late Datos datos;
+  late ApiPrueba api;
 
   setUpAll(sqfliteFfiInit);
   setUp(() async {
+    api = ApiPrueba();
     carpeta = await Directory.systemTemp.createTemp('laboratorio_sqlite_');
     SharedPreferences.setMockInitialValues({
       'alumnos':
           '[{"id":"migrado","nombre":"Alumno","apellido":"Anterior","nota":14.5}]',
     });
-    datos = await abrirEstado(carpeta);
+    datos = await abrirEstado(carpeta, api);
   });
   tearDown(() async {
     await datos.cerrar();
     datos.dispose();
     await carpeta.delete(recursive: true);
   });
-  test(
-    'Migra desde preferencias y conserva el CRUD al reabrir SQLite',
-    () async {
-      final alumno = {
-        'id': 'prueba',
-        'nombre': 'Rony',
-        'apellido': 'Bellido',
-        'nota': 10.5,
-      };
-      expect(datos.alumnos.single['id'], 'migrado');
-      await datos.guardarAlumno(alumno, editar: false);
-      await datos.guardarAlumno({...alumno, 'nota': 18.0}, editar: true);
-      await datos.guardarPerfil({
-        ...datos.perfil,
-        'nombre': 'Rony actualizado',
-        'avatar': 'aW1hZ2Vu',
-      });
-      await datos.cerrar();
-      datos.dispose();
-      datos = await abrirEstado(carpeta);
-      expect(datos.alumnos.where((a) => a['id'] == 'prueba').length, 1);
-      expect(datos.alumnos.last['nota'], 18.0);
-      expect(datos.perfil['nombre'], 'Rony actualizado');
-      expect(datos.perfil['avatar'], 'aW1hZ2Vu');
+  test('Conserva los alumnos de la API al volver a abrir el estado', () async {
+    final alumno = {
+      'id': 'prueba',
+      'nombre': 'Rony',
+      'apellido': 'Bellido',
+      'nota': 10.5,
+    };
+    expect(datos.alumnos.single['id'], 'migrado');
+    await datos.guardarAlumno(alumno, editar: false);
+    await datos.guardarAlumno({...alumno, 'nota': 18.0}, editar: true);
+    await datos.guardarPerfil({
+      ...datos.perfil,
+      'nombre': 'Rony actualizado',
+      'avatar': 'aW1hZ2Vu',
+    });
+    await datos.cerrar();
+    datos.dispose();
+    datos = await abrirEstado(carpeta, api);
+    expect(datos.alumnos.where((a) => a['id'] == 'prueba').length, 1);
+    expect(datos.alumnos.last['nota'], 18.0);
+    expect(datos.perfil['nombre'], 'Rony actualizado');
+    expect(datos.perfil['avatar'], 'aW1hZ2Vu');
 
-      await datos.eliminar('prueba');
-      await datos.eliminar('migrado');
-      await datos.cerrar();
-      datos.dispose();
-      datos = await abrirEstado(carpeta);
-      expect(datos.alumnos, isEmpty);
-    },
-  );
+    await datos.eliminar('prueba');
+    await datos.eliminar('migrado');
+    await datos.cerrar();
+    datos.dispose();
+    datos = await abrirEstado(carpeta, api);
+    expect(datos.alumnos, isEmpty);
+  });
   test('Valida notas límite, decimales, vacíos y números no finitos', () {
     for (final nota in ['0', '20', '10,5', '11.5']) {
       expect(validarNota(nota), isNull);
@@ -170,8 +170,36 @@ void main() {
   });
 }
 
-Future<Datos> abrirEstado(Directory carpeta) async => Datos.abrir(
-  await SharedPreferences.getInstance(),
-  factory: databaseFactoryFfiNoIsolate,
-  ruta: '${carpeta.path}/alumnos.db',
-);
+Future<Datos> abrirEstado(Directory carpeta, AlumnosApi api) async =>
+    Datos.abrir(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfiNoIsolate,
+      api: api,
+      ruta: '${carpeta.path}/alumnos.db',
+    );
+
+class ApiPrueba extends AlumnosApi {
+  final List<Map<String, dynamic>> registros = [
+    {'id': 'migrado', 'nombre': 'Alumno', 'apellido': 'Anterior', 'nota': 14.5},
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> listar() async =>
+      registros.map((a) => Map<String, dynamic>.from(a)).toList();
+
+  @override
+  Future<void> insertar(Map<String, dynamic> alumno) async {
+    registros.add(Map<String, dynamic>.from(alumno));
+  }
+
+  @override
+  Future<void> actualizar(Map<String, dynamic> alumno) async {
+    final indice = registros.indexWhere((a) => a['id'] == alumno['id']);
+    registros[indice] = Map<String, dynamic>.from(alumno);
+  }
+
+  @override
+  Future<void> eliminar(String id) async {
+    registros.removeWhere((a) => a['id'] == id);
+  }
+}
