@@ -353,46 +353,74 @@ class _LoginPageState extends State<LoginPage> {
     child: ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const SizedBox(height: 28),
-        Center(
-          child: Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: morado,
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: morado.withValues(alpha: 0.22),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: const Icon(
-              CupertinoIcons.person_3_fill,
-              size: 42,
-              color: CupertinoColors.white,
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        const Text(
-          'Iniciar Sesión',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 30,
-            fontWeight: FontWeight.bold,
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
             color: tinta,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF584493),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(
+                  CupertinoIcons.book_fill,
+                  color: CupertinoColors.white,
+                  size: 25,
+                ),
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'MI AULA',
+                style: TextStyle(
+                  color: Color(0xFFC7B8F1),
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Iniciar Sesión',
+                style: TextStyle(
+                  fontSize: 29,
+                  fontWeight: FontWeight.bold,
+                  color: CupertinoColors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Gestiona tus alumnos y sus notas desde un solo lugar.',
+                style: TextStyle(
+                  color: Color(0xFFD8D1E8),
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 26),
         const Text(
-          'Gestión de alumnos y notas',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: CupertinoColors.secondaryLabel),
+          'Bienvenido',
+          style: TextStyle(
+            color: tinta,
+            fontSize: 21,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 6),
+        const Text(
+          'Ingresa tus datos para continuar.',
+          style: TextStyle(color: Color(0xFF777188), fontSize: 14),
+        ),
+        const SizedBox(height: 22),
         Form(
           key: formulario,
           child: Column(
@@ -940,6 +968,54 @@ class _AlumnosPageState extends State<AlumnosPage> {
                       onChanged: (v) => setState(() => busqueda = v),
                     ),
                     const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: tinta,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF493B70),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: const Icon(
+                              CupertinoIcons.person_2_fill,
+                              color: CupertinoColors.white,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Tu directorio',
+                                  style: TextStyle(
+                                    color: CupertinoColors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Consulta y administra tus alumnos',
+                                  style: TextStyle(
+                                    color: Color(0xFFD0C9DF),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
                     Consumer<Datos>(
                       builder: (context, datos, _) => Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1176,12 +1252,23 @@ class _RegistroPageState extends State<RegistroPage> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: lavanda,
+              color: tinta,
               borderRadius: BorderRadius.circular(22),
             ),
             child: Row(
               children: [
-                const Icon(CupertinoIcons.person_add, size: 30, color: morado),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF594895),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    CupertinoIcons.person_add,
+                    size: 26,
+                    color: CupertinoColors.white,
+                  ),
+                ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -1192,7 +1279,7 @@ class _RegistroPageState extends State<RegistroPage> {
                             ? 'Nuevo alumno'
                             : 'Actualizar alumno',
                         style: const TextStyle(
-                          color: tinta,
+                          color: CupertinoColors.white,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -1201,7 +1288,7 @@ class _RegistroPageState extends State<RegistroPage> {
                       const Text(
                         'Completa sus datos y su nota',
                         style: TextStyle(
-                          color: Color(0xFF655B7D),
+                          color: Color(0xFFD7CFE7),
                           fontSize: 13,
                         ),
                       ),
@@ -1212,6 +1299,20 @@ class _RegistroPageState extends State<RegistroPage> {
             ),
           ),
           const SizedBox(height: 24),
+          const Text(
+            'Datos del alumno',
+            style: TextStyle(
+              color: tinta,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Completa los campos para guardar el registro.',
+            style: TextStyle(color: Color(0xFF777188), fontSize: 13),
+          ),
+          const SizedBox(height: 20),
           Campo(etiqueta: 'Nombre del alumno', controlador: nombre),
           Campo(etiqueta: 'Apellido', controlador: apellido),
           Campo(
@@ -1295,32 +1396,69 @@ class _PerfilPageState extends State<PerfilPage> {
         return ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            Center(
-              child: ClipOval(
-                child: Container(
-                  width: 110,
-                  height: 110,
-                  color: const Color(0xFFF0E8FA),
-                  child: avatar.isEmpty
-                      ? const Icon(
-                          CupertinoIcons.person_fill,
-                          size: 64,
-                          color: morado,
-                        )
-                      : Image.memory(base64Decode(avatar), fit: BoxFit.cover),
-                ),
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: tinta,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                children: [
+                  ClipOval(
+                    child: Container(
+                      width: 96,
+                      height: 96,
+                      color: const Color(0xFFE8E0FA),
+                      child: avatar.isEmpty
+                          ? const Icon(
+                              CupertinoIcons.person_fill,
+                              size: 52,
+                              color: morado,
+                            )
+                          : Image.memory(
+                              base64Decode(avatar),
+                              fit: BoxFit.cover,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    perfil['nombre'] as String,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: CupertinoColors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    perfil['rol'] as String,
+                    style: const TextStyle(
+                      color: Color(0xFFCCC3E6),
+                      fontSize: 14,
+                    ),
+                  ),
+                  CupertinoButton(
+                    onPressed: cambiandoAvatar ? null : cambiarAvatar,
+                    child: const Text(
+                      'Cambiar foto',
+                      style: TextStyle(color: Color(0xFFD2C2FF)),
+                    ),
+                  ),
+                ],
               ),
             ),
-            CupertinoButton(
-              onPressed: cambiandoAvatar ? null : cambiarAvatar,
-              child: const Text('Cambiar foto'),
-            ),
-            Text(
-              perfil['nombre'] as String,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-            ),
             const SizedBox(height: 24),
+            const Text(
+              'Información personal',
+              style: TextStyle(
+                color: tinta,
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
             Tarjeta(
               child: Column(
                 children: [
@@ -1403,6 +1541,56 @@ class _EditarPerfilPageState extends State<EditarPerfilPage> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: tinta,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  CupertinoIcons.person_crop_circle_badge_checkmark,
+                  color: CupertinoColors.white,
+                  size: 32,
+                ),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Datos de tu cuenta',
+                        style: TextStyle(
+                          color: CupertinoColors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 5),
+                      Text(
+                        'Actualiza tu información personal.',
+                        style: TextStyle(
+                          color: Color(0xFFD7CFE7),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Información personal',
+            style: TextStyle(
+              color: tinta,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
           Campo(etiqueta: 'Nombre', controlador: nombre),
           Campo(
             etiqueta: 'Teléfono',
